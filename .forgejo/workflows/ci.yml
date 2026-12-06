@@ -10,11 +10,10 @@ jobs:
   lint-and-build:
     runs-on: self-hosted
     container:
-      image: ghcr.io/catthehacker/ubuntu:act-latest@sha256:56b783ee801cafa8461172f811f43e42bd284151c16338b3f13d1ea889ba8277
+      image: git.kybe.xyz/2kybe3/ci/nixpkgs-ci:latest@sha256:2d12671c6acd0c445617b96526ac80c05b389c3b8502176542dbee267b03a388
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: https://git.kybe.xyz/2kybe3/ci/actions/nix-setup@main
       - uses: https://git.kybe.xyz/2kybe3/ci/actions/attic-setup@main
         with:
           attic-token: ${{ secrets.ATTIC_TOKEN }}
@@ -23,4 +22,5 @@ jobs:
         run: |
           nix flake check . -L --no-update-lock-file --accept-flake-config
 
-      - uses: https://git.kybe.xyz/2kybe3/ci/actions/attic-push@main
+      - if: always()
+        uses: https://git.kybe.xyz/2kybe3/ci/actions/attic-push@main
