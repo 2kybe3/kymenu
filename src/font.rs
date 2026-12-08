@@ -77,7 +77,7 @@ impl TextFont {
             .find(family, style)
             .map_err(|error| FontError::FontNotFound {
                 family: family.to_string(),
-                style: style.map(|style| style.to_string()),
+                style: style.map(Into::into),
                 error,
             })?;
         Self::from_path(font.path.as_path())
