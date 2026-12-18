@@ -5,6 +5,7 @@ mod dispatch;
 mod font;
 
 use clap::Parser;
+use tracing_subscriber::EnvFilter;
 use wayland_client::{
     Connection,
     protocol::{wl_buffer::WlBuffer, wl_shm},
@@ -29,7 +30,11 @@ static COLOR_SIZE: u32 = 4;
 pub static NAME: &str = "kymenu";
 
 fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt().init();
+    if let Ok(filter) = EnvFilter::try_from_default_env() {
+        tracing_subscriber::fmt().with_env_filter(filter).init();
+    } else {
+        tracing_subscriber::fmt().init();
+    }
 
     let mut state = AppData::new(Cli::parse())?;
 

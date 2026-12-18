@@ -1,8 +1,11 @@
 use std::{
     io::{IsTerminal, Read},
     os::unix::fs::PermissionsExt,
+    sync::Mutex,
+    time::Instant,
 };
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::cli::Cli;
@@ -71,7 +74,7 @@ impl InputItems {
     }
 
     fn from_path() -> InputItems {
-        let mut bins = Vec::new();
+        let start = Instant::now();
 
         let path = match std::env::var("PATH") {
             Ok(v) => v,
@@ -80,44 +83,52 @@ impl InputItems {
                 std::process::exit(1);
             }
         };
-        for dir in path.split(':') {
+
+        let bins = Mutex::new(Vec::new());
+
+        path.split(':').par_bridge().for_each(|dir| {
             let entries = match std::fs::read_dir(dir) {
                 Ok(entries) => entries,
-                Err(_) => continue,
+                Err(_) => return,
             };
 
-            for entry in entries {
-                let entry = match entry {
-                    Ok(v) => v,
-                    Err(e) => {
-                        tracing::warn!("{e}");
-                        continue;
-                    }
+            entries.par_bridge().for_each(|entry| {
+                let Ok(entry) = entry.inspect_err(|e| tracing::warn!("{e}")) else {
+                    return;
                 };
+
                 let path = entry.path();
 
-                if path.is_file() {
-                    let metadata = match std::fs::metadata(&path) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            tracing::warn!("{e}");
-                            continue;
-                        }
-                    };
-                    let permissions = metadata.permissions();
-                    if permissions.mode() & 0o111 != 0
-                        && let Some(name) = entry.file_name().to_str()
-                    {
-                        bins.push(InputItem::new(
-                            name.to_owned(),
-                            serde_json::Value::String(path.display().to_string()),
-                        ));
-                    }
+                if !path.is_file() {
+                    return;
                 }
-            }
-        }
 
-        InputItems(bins)
+                let Ok(metadata) = std::fs::metadata(&path).inspect_err(|e| tracing::warn!("{e}"))
+                else {
+                    return;
+                };
+
+                // Has at least one x permission
+                if metadata.permissions().mode() & 0o111 == 0 {
+                    return;
+                };
+
+                let Some(file_name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+                    return;
+                };
+
+                bins.lock().unwrap().push(InputItem::new(
+                    file_name,
+                    serde_json::Value::String(path.display().to_string()),
+                ));
+            });
+        });
+
+        let end = start.elapsed().as_millis();
+
+        tracing::debug!("paths collected in {end}ms");
+
+        InputItems(bins.into_inner().unwrap())
     }
 }
 
