@@ -7,6 +7,7 @@ mod font;
 use std::time::Duration;
 
 use clap::Parser;
+use rustix::event::{PollFd, PollFlags};
 use tracing_subscriber::EnvFilter;
 use wayland_client::{
     Connection,
@@ -150,16 +151,26 @@ fn main() -> anyhow::Result<()> {
                 }
             };
 
-            let _ = prep_read.read().ok();
+            let timeout = state
+                .repeat
+                .until_next_repeat()
+                .unwrap_or(Duration::from_millis(1));
+
+            let timeout = rustix::time::Timespec {
+                tv_sec: timeout.as_secs() as _,
+                tv_nsec: timeout.subsec_nanos() as _,
+            };
+
+            let fd = prep_read.connection_fd();
+            let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+
+            rustix::event::poll(&mut fds, Some(&timeout))?;
+
+            if fds[0].revents().intersects(PollFlags::IN) {
+                prep_read.read()?;
+            }
 
             event_queue.dispatch_pending(&mut state)?;
-
-            std::thread::sleep(
-                state
-                    .repeat
-                    .until_next_repeat()
-                    .unwrap_or(Duration::from_millis(1)),
-            );
         } else {
             event_queue.blocking_dispatch(&mut state)?;
         }
