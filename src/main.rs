@@ -4,6 +4,8 @@ mod color;
 mod dispatch;
 mod font;
 
+use std::time::Duration;
+
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 use wayland_client::{
@@ -138,21 +140,29 @@ fn main() -> anyhow::Result<()> {
 
         event_queue.flush()?;
 
-        // "This call will not block, but may return [`None`] if the inner queue of the backend needs to be dispatched."
-        let prep_read = match conn.prepare_read() {
-            Some(v) => v,
-            None => {
-                tracing::warn!("prep_read returned smth");
-                event_queue.dispatch_pending(&mut state)?;
-                continue;
-            }
-        };
+        if state.repeat.is_pressed() {
+            let prep_read = match conn.prepare_read() {
+                Some(v) => v,
+                None => {
+                    tracing::warn!("prep_read returned smth");
+                    event_queue.dispatch_pending(&mut state)?;
+                    continue;
+                }
+            };
 
-        let _ = prep_read.read().ok();
+            let _ = prep_read.read().ok();
 
-        event_queue.dispatch_pending(&mut state)?;
+            event_queue.dispatch_pending(&mut state)?;
 
-        std::thread::sleep(std::time::Duration::from_millis(1));
+            std::thread::sleep(
+                state
+                    .repeat
+                    .until_next_repeat()
+                    .unwrap_or(Duration::from_millis(1)),
+            );
+        } else {
+            event_queue.blocking_dispatch(&mut state)?;
+        }
     }
 }
 

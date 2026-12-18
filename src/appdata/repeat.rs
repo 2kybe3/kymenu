@@ -8,7 +8,20 @@ pub struct Repeat {
 
 impl Repeat {
     pub fn get_repeat(&mut self) -> Option<xkeysym::KeyCode> {
-        let (Some(config), Some(state)) = (&self.config, &mut self.state) else {
+        let remaining = self.until_next_repeat()?;
+
+        if !remaining.is_zero() {
+            return None;
+        }
+
+        let state = self.state.as_mut()?;
+        state.last_repeat = Instant::now();
+
+        Some(state.key)
+    }
+
+    pub fn until_next_repeat(&self) -> Option<Duration> {
+        let (Some(config), Some(state)) = (&self.config, &self.state) else {
             return None;
         };
 
@@ -17,14 +30,12 @@ impl Repeat {
         let delay = Duration::from_millis(config.delay as u64);
         let interval = Duration::from_secs_f64(1.0 / config.rate as f64);
 
-        if now.duration_since(state.started_at) >= delay
-            && now.duration_since(state.last_repeat) >= interval
-        {
-            state.last_repeat = now;
-            return Some(state.key);
-        }
+        let initial_deadline = state.started_at + delay;
+        let next_deadline = state.last_repeat + interval;
 
-        None
+        let deadline = initial_deadline.max(next_deadline);
+
+        Some(deadline.saturating_duration_since(now))
     }
 
     pub fn reset_state(&mut self) {
@@ -33,6 +44,10 @@ impl Repeat {
 
     pub fn set_state(&mut self, key: xkeysym::KeyCode) {
         self.state = Some(RepeatState::new(key));
+    }
+
+    pub fn is_pressed(&self) -> bool {
+        self.state.is_some()
     }
 
     pub fn set_config(&mut self, rate: u32, delay: u32) {
