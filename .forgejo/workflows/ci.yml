@@ -10,7 +10,7 @@ jobs:
   lint-and-build:
     runs-on: self-hosted
     container:
-      image: git.kybe.xyz/2kybe3/ci/nixpkgs-ci:latest@sha256:14627bc2a44d844b0f98559051ed035dc01f6ed8f494d14af3886316e00dfb8c
+      image: git.kybe.xyz/2kybe3/ci/nixpkgs-ci:latest@sha256:09a2c7008e3c0e32766094507b8c8f34499009df414bb5a7dbaf60285613af0b
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
